@@ -10,8 +10,8 @@ def main():
     while True:
         try:
             buf, source = udp_socket.recvfrom(512)
-    
-            response = buf + b"\n"
+            header = "000001001101001010000000000000000000000000000000000000000000000000000000000000000000000000000000"
+            response = int(header, 2).to_bytes(12, byteorder="big")
     
             udp_socket.sendto(response, source)
         except Exception as e:
