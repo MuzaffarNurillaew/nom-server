@@ -1,15 +1,61 @@
 class Header:
     def __init__(self):
         self.id = 0
-        self.qr = 0
-        self.opcode = 0
-        self.aa = 0
-        self.tc = 0
-        self.rd = 0
-        self.ra = 0
-        self.z = 0
-        self.rcode = 0
-        self.qdcount = 0
-        self.ancount = 0
-        self.nscount = 0
-        self.arcount = 0
+        self.is_reply = True
+        self.operation_code = 0
+        self.authoritativa_answer = False
+        self.truncation = False
+        self.recursion_desired = False
+        self.recursion_available = False
+        self.reserved = 0
+        self.response_code = 0
+        self.question_count = 0
+        self.answer_count = 0
+        self.authority_count = 0
+        self.additional_count = 0
+
+    def to_bytes(self) -> bytes:
+        current_bit_shift = 96
+
+        current_bit_shift -= 16
+        id = self.id << current_bit_shift
+
+        current_bit_shift -= 1
+        is_reply = self.is_reply << current_bit_shift
+        
+        current_bit_shift -= 4
+        operation_code = self.operation_code << current_bit_shift
+
+        current_bit_shift -= 1
+        authoritativa_answer = self.authoritativa_answer << current_bit_shift
+
+        current_bit_shift -= 1
+        truncation = self.truncation << current_bit_shift
+
+        current_bit_shift -= 1
+        recursion_desired = self.recursion_desired << current_bit_shift
+
+        current_bit_shift -= 1
+        recursion_available = self.recursion_available << current_bit_shift
+
+        current_bit_shift -= 3
+        reserved = self.reserved << current_bit_shift
+
+        current_bit_shift -= 4
+        response_code = self.response_code << current_bit_shift
+
+        current_bit_shift -= 16
+        question_count = self.question_count << current_bit_shift
+
+        current_bit_shift -= 16
+        answer_count = self.answer_count << current_bit_shift
+
+        current_bit_shift -= 16
+        authority_count = self.authority_count << current_bit_shift
+
+        current_bit_shift -= 16
+        additional_count = self.additional_count << current_bit_shift
+
+        res = id | is_reply | operation_code | authoritativa_answer | truncation | recursion_desired | recursion_available | reserved | response_code | question_count | answer_count | authority_count | additional_count
+
+        return res.to_bytes(12, byteorder="big")
