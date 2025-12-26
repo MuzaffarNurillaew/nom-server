@@ -1,3 +1,6 @@
+A = 1
+CNAME = 5
+
 class Header:
     def __init__(self):
         self.id = 0
@@ -65,20 +68,51 @@ class Header:
 class Question:
     def __init__(self):
         self.name = ""
-        self.type = 1
+        self.type = A
         self.question_class = 1
 
     def to_bytes(self) -> bytes:
-        domain_parts = self.name.split(".")
-        question = bytes()
+        res = bytes()
 
-        for part in domain_parts:
-            l = len(part)
-            question += l.to_bytes(1, byteorder="big") + part.encode()
+        res += encode_domain_parts(self.name)
         
-        zero = 0
-        question += zero.to_bytes(1, byteorder="big")
-        question += self.type.to_bytes(2, byteorder="big")
-        question += self.question_class.to_bytes(2, byteorder="big")
+        res += self.type.to_bytes(2, byteorder="big")
+        res += self.question_class.to_bytes(2, byteorder="big")
 
-        return question
+        return res
+
+def encode_domain_parts(domain: str) -> bytes:
+    res = bytes()
+    domain_parts = domain.split(".")
+    for part in domain_parts:
+        l = len(part)
+        res += l.to_bytes(1, byteorder="big") + part.encode()
+
+    zero = 0
+    res += zero.to_bytes(1, byteorder="big")
+    
+    return res
+    
+class Answer:
+    def __init__(self):
+        self.name = ""
+        self.type = A
+        self.answer_class = 1
+        self.ttl = 60
+        self.length = 4
+        self.data = ""
+
+    def to_bytes(self) -> bytes:
+        res = bytes()
+
+        res += encode_domain_parts(self.name)
+        res += self.type.to_bytes(2, byteorder="big")
+        res += self.answer_class.to_bytes(2)
+        res += self.ttl.to_bytes(4)
+        res += self.length.to_bytes(2)
+        
+        splitted_data = self.data.split(".")
+        for part in splitted_data:
+            res += int(part).to_bytes(1)
+
+        return res
