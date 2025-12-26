@@ -1,7 +1,7 @@
-import socket
+import socket, _socket
 import ctypes
 
-from app.models import Header
+from app.models import Header, Question
 
 HOST = "127.0.0.1"
 PORT = 2053
@@ -15,8 +15,15 @@ def main():
             buf, source = udp_socket.recvfrom(512)
             header = Header()
             header.id = 1234
-            response = header.to_bytes()
+            header.question_count = 1
+            header_part = header.to_bytes()
+
+            question = Question()
+            question.name = "codecrafters.io"
+            question_part = question.to_bytes()
             
+            print(header_part, question_part)
+            response = header_part + question_part
             udp_socket.sendto(response, source)
         except Exception as e:
             print(f"Error receiving data: {e}")

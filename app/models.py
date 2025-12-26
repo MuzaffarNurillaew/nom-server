@@ -13,6 +13,8 @@ class Header:
         self.answer_count = 0
         self.authority_count = 0
         self.additional_count = 0
+        
+        self.domain = ""
 
     def to_bytes(self) -> bytes:
         current_bit_shift = 96
@@ -59,3 +61,24 @@ class Header:
         res = id | is_reply | operation_code | authoritativa_answer | truncation | recursion_desired | recursion_available | reserved | response_code | question_count | answer_count | authority_count | additional_count
 
         return res.to_bytes(12, byteorder="big")
+    
+class Question:
+    def __init__(self):
+        self.name = ""
+        self.type = 1
+        self.question_class = 1
+
+    def to_bytes(self) -> bytes:
+        domain_parts = self.name.split(".")
+        question = bytes()
+
+        for part in domain_parts:
+            l = len(part)
+            question += l.to_bytes(1, byteorder="big") + part.encode()
+        
+        zero = 0
+        question += zero.to_bytes(1, byteorder="big")
+        question += self.type.to_bytes(2, byteorder="big")
+        question += self.question_class.to_bytes(2, byteorder="big")
+
+        return question
