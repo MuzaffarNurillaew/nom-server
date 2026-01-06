@@ -19,6 +19,39 @@ class Header:
         
         self.domain = ""
 
+    @staticmethod
+    def from_bytes(buf: bytes) -> Header:
+        if len(buf) != 12:
+            raise ValueError("invalid header signature")
+        res = Header()
+
+        # bits: 0-16
+        res.id = Header.get_number_from_2_bytes(buf[0], buf[1])
+        
+        # bits: 17-24 1|1111|1|1|1
+        res.is_reply = bool(buf[2] >> 7)
+        res.operation_code = buf[2] >> 3 & 0b1111
+        res.authoritativa_answer = bool(buf[2] >> 2 & 0b1)
+        res.truncation = buf[2] >> bool(1 & 0b1)
+        res.recursion_desired = bool(buf[2] & 0b1)
+
+        # bits: 25-30 1|111|1111
+        p4 = buf[3]
+        res.recursion_available = bool(p4 >> 7)
+        res.reserved =  p4 >> 4 & 0b111
+        res.response_code = p4 & 0b1111
+
+        res.question_count = Header.get_number_from_2_bytes(buf[4], buf[5])
+        res.answer_count = Header.get_number_from_2_bytes(buf[6], buf[7])
+        res.authority_count = Header.get_number_from_2_bytes(buf[8], buf[9])
+        res.additional_count = Header.get_number_from_2_bytes(buf[10], buf[11])
+
+        return res
+
+    @staticmethod
+    def get_number_from_2_bytes(b1: int, b2: int) -> int:
+        return b1 << 8 | b2
+        
     def to_bytes(self) -> bytes:
         current_bit_shift = 96
 

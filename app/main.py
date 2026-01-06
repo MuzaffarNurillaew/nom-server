@@ -1,3 +1,4 @@
+import json
 import socket, _socket
 import ctypes
 
@@ -13,10 +14,10 @@ def main():
     while True:
         try:
             buf, source = udp_socket.recvfrom(512)
-            header = Header()
-            header.id = 1234
-            header.question_count = 1
-            header.answer_count = 1
+            
+            header: Header = Header.from_bytes(buf[:12])
+            header.is_reply = True
+            header.response_code = 4
             header_part = header.to_bytes()
 
             question = Question()
@@ -28,7 +29,6 @@ def main():
             answer.data = "8.8.8.8"
             answer_part = answer.to_bytes()
 
-            print(answer_part)
             response = header_part + question_part + answer_part
             udp_socket.sendto(response, source)
         except Exception as e:
