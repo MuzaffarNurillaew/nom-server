@@ -20,9 +20,8 @@ def main():
             header.response_code = 4
             header.answer_count = 1
             header_part = header.to_bytes()
-
-            question = Question()
-            question.name = "codecrafters.io"
+            
+            question = Question.from_bytes(buf[12:])
             question_part = question.to_bytes()
             
             answer = Answer()

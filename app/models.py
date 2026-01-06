@@ -99,11 +99,30 @@ class Header:
         return res.to_bytes(12, byteorder="big")
     
 class Question:
-    def __init__(self):
-        self.name = ""
-        self.type = A
-        self.question_class = 1
+    def __init__(self, name: str, type: int, q_class: int):
+        self.name = name
+        self.type = type
+        self.question_class = q_class
 
+    @staticmethod
+    def from_bytes(buf: bytes) -> Question:
+        domain = ""
+        # g.mu.uz
+        # 1g2mu2uz00101
+        curr_len = buf[0]
+        curr_i = 0
+        while curr_len != 0:
+            if curr_i != 0:
+                domain += "."
+                
+            domain += "".join(list(map(chr, buf[curr_i+1:curr_i+curr_len+1])))
+            curr_i = curr_i + curr_len + 1
+            curr_len = buf[curr_i]
+
+        type = int.from_bytes(buf[curr_i+1:curr_i+3])
+        q_class = int.from_bytes(buf[curr_i+3:curr_i+5])
+        return Question(domain, type, q_class)
+        
     def to_bytes(self) -> bytes:
         res = bytes()
 
@@ -142,9 +161,10 @@ class Answer:
         res += self.type.to_bytes(2, byteorder="big")
         res += self.answer_class.to_bytes(2)
         res += self.ttl.to_bytes(4)
-        res += self.length.to_bytes(2)
-        
         splitted_data = self.data.split(".")
+
+        res += len(splitted_data).to_bytes(2)
+        
         for part in splitted_data:
             res += int(part).to_bytes(1)
 
