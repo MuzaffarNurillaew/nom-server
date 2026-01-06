@@ -18,6 +18,7 @@ def main():
             header: Header = Header.from_bytes(buf[:12])
             header.is_reply = True
             header.response_code = 4
+            header.answer_count = 1
             header_part = header.to_bytes()
 
             question = Question()
