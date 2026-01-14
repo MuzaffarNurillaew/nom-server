@@ -1,3 +1,6 @@
+from typing import List, Tuple
+
+
 A = 1
 CNAME = 5
 
@@ -105,23 +108,45 @@ class Question:
         self.question_class = q_class
 
     @staticmethod
-    def from_bytes(buf: bytes) -> Question:
-        domain = ""
+    def from_bytes(buf: bytes, index: int) -> List[Question]:
+        questions: List[Question] = []
         # g.mu.uz
         # 1g2mu2uz00101
-        curr_len = buf[0]
-        curr_i = 0
+        while index < len(buf):
+            question, next_index = Question.parse_single_question(buf, index)
+            questions.append(question)
+            index = next_index
+
+        
+        return questions
+
+    @staticmethod
+    def parse_single_question(buf: bytes, start_index: int) -> Tuple[Question, int]:
+        curr_len = buf[start_index]
+        print(curr_len)
+        curr_i = start_index
+        domain = ""
+        
         while curr_len != 0:
-            if curr_i != 0:
+            if curr_i != start_index:
                 domain += "."
                 
             domain += "".join(list(map(chr, buf[curr_i+1:curr_i+curr_len+1])))
+            
             curr_i = curr_i + curr_len + 1
             curr_len = buf[curr_i]
+            
+            if curr_len == 0xc0:
+                curr_i += 1
+                q, _ = Question.parse_single_question(buf, buf[curr_i])
+                domain += "." + q.name
+                break
 
-        type = int.from_bytes(buf[curr_i+1:curr_i+3])
-        q_class = int.from_bytes(buf[curr_i+3:curr_i+5])
-        return Question(domain, type, q_class)
+        
+        type = int.from_bytes(buf[curr_i + 1:curr_i + 3])
+        q_class = int.from_bytes(buf[curr_i + 3:curr_i + 5])
+        
+        return Question(domain, type, q_class), curr_i + 5
         
     def to_bytes(self) -> bytes:
         res = bytes()
@@ -132,6 +157,9 @@ class Question:
         res += self.question_class.to_bytes(2, byteorder="big")
 
         return res
+    
+    def __str__(self):
+        return f"NAME: {self.name} QCLASS: {self.question_class} QTYPE: {self.type}"
 
 def encode_domain_parts(domain: str) -> bytes:
     res = bytes()
