@@ -1,8 +1,35 @@
+import json
 from typing import List, Tuple
 
 
 A = 1
 CNAME = 5
+
+class DNSRequest:
+    header: Header
+    questions: List[Question]
+    
+    def to_bytes(self) -> bytes:
+        header_part = self.header.to_bytes()
+        questions_part = bytes()
+        for i in range(len(self.questions)):
+            questions_part += self.questions[i].to_bytes()
+            
+        return header_part + questions_part
+    
+    @staticmethod
+    def from_bytes(buf: bytes) -> DNSRequest:
+        header: Header = Header.from_bytes(buf[:12])
+        header.is_reply = False
+        header.response_code = 4
+        
+        questions, _ = Question.from_bytes(buf, 12, header.question_count)
+        
+        req = DNSRequest()
+        req.header = header
+        req.questions = questions
+        
+        return req
 
 class Header:
     def __init__(self):
@@ -24,8 +51,6 @@ class Header:
 
     @staticmethod
     def from_bytes(buf: bytes) -> Header:
-        if len(buf) != 12:
-            raise ValueError("invalid header signature")
         res = Header()
 
         # bits: 0-16
@@ -108,22 +133,21 @@ class Question:
         self.question_class = q_class
 
     @staticmethod
-    def from_bytes(buf: bytes, index: int) -> List[Question]:
+    def from_bytes(buf: bytes, start_index: int, q_count: int) -> Tuple[List[Question], int]:
         questions: List[Question] = []
         # g.mu.uz
         # 1g2mu2uz00101
-        while index < len(buf):
-            question, next_index = Question.parse_single_question(buf, index)
+        while len(questions) < q_count:
+            question, next_index = Question._parse_single_question(buf, start_index)
             questions.append(question)
-            index = next_index
+            start_index = next_index
 
         
-        return questions
+        return questions, start_index
 
     @staticmethod
-    def parse_single_question(buf: bytes, start_index: int) -> Tuple[Question, int]:
+    def _parse_single_question(buf: bytes, start_index: int) -> Tuple[Question, int]:
         curr_len = buf[start_index]
-        print(curr_len)
         curr_i = start_index
         domain = ""
         
@@ -135,10 +159,10 @@ class Question:
             
             curr_i = curr_i + curr_len + 1
             curr_len = buf[curr_i]
-            
+
             if curr_len == 0xc0:
                 curr_i += 1
-                q, _ = Question.parse_single_question(buf, buf[curr_i])
+                q, _ = Question._parse_single_question(buf, buf[curr_i])
                 domain += "." + q.name
                 break
 
@@ -174,13 +198,12 @@ def encode_domain_parts(domain: str) -> bytes:
     return res
     
 class Answer:
-    def __init__(self):
-        self.name = ""
-        self.type = A
-        self.answer_class = 1
-        self.ttl = 60
-        self.length = 4
-        self.data = ""
+    name = ""
+    type = A
+    answer_class = 1
+    ttl = 60
+    length = 4
+    data: bytes = bytes()
 
     def to_bytes(self) -> bytes:
         res = bytes()
@@ -189,11 +212,88 @@ class Answer:
         res += self.type.to_bytes(2, byteorder="big")
         res += self.answer_class.to_bytes(2)
         res += self.ttl.to_bytes(4)
-        splitted_data = self.data.split(".")
 
-        res += len(splitted_data).to_bytes(2)
+        res += self.length.to_bytes(2)
         
-        for part in splitted_data:
-            res += int(part).to_bytes(1)
+        res += self.data
 
         return res
+    
+    @staticmethod
+    def from_bytes(buf: bytes, start_index: int, a_count: int) -> Tuple[List[Answer], int]:
+        answers: List[Answer] = []
+        # g.mu.uz
+        # 1g2mu2uz00101
+        while len(answers) < a_count:
+            answer, next_index = Answer._parse_single_question(buf, start_index)
+            answers.append(answer)
+            start_index = next_index
+            
+        return answers, start_index
+    
+    @staticmethod
+    def _parse_single_question(buf: bytes, start_index: int) -> Tuple[Answer, int]:
+        curr_len = buf[start_index]
+        curr_i = start_index
+        domain = ""
+        res: Answer = Answer()
+        
+        while curr_len != 0:
+            if curr_i != start_index:
+                domain += "."
+                
+            domain += "".join(list(map(chr, buf[curr_i+1:curr_i+curr_len+1])))
+            
+            curr_i = curr_i + curr_len + 1
+            curr_len = buf[curr_i]
+
+            if curr_len == 0xc0:
+                curr_i += 1
+                q, _ = Question._parse_single_question(buf, buf[curr_i])
+                domain += "." + q.name
+                break
+
+        res.name = domain
+        res.type = int.from_bytes(buf[curr_i + 1:curr_i + 3])
+        res.answer_class = int.from_bytes(buf[curr_i + 3:curr_i + 5])
+        res.ttl = int.from_bytes(buf[curr_i + 5:curr_i + 9])
+        res.length = int.from_bytes(buf[curr_i + 9:curr_i + 11])
+        res.data = buf[curr_i + 11:curr_i + 11 + res.length]
+        
+        return res, curr_i + 11 + res.length
+    
+class DNSResponse:
+    header: Header = Header()
+    questions: List[Question] = []
+    answers: List[Answer] = []
+    
+    def to_bytes(self) -> bytes:
+        self.header.is_reply = True
+        header_part = self.header.to_bytes()
+        questions_part, answers_part = bytes(), bytes()
+        for i in range(len(self.questions)):
+            questions_part += self.questions[i].to_bytes()
+            answers_part += self.answers[i].to_bytes()
+            
+        return header_part + questions_part + answers_part
+        
+    @staticmethod
+    def from_bytes(buf: bytes) -> DNSResponse:
+        header: Header = Header.from_bytes(buf)
+        header.is_reply = True
+        header.response_code = 4
+        
+        questions, next_index = Question.from_bytes(buf, 12, header.question_count)
+        answers, _ = Answer.from_bytes(buf, next_index, header.question_count)
+        
+        header.answer_count = len(answers)
+        print(f"ac: {len(answers)} qc: {len(questions)}")
+        
+        resp = DNSResponse()
+        resp.header = header
+        resp.questions = questions
+        resp.answers = answers
+        return resp
+    
+    def __str__(self):
+        return f"{self.header.answer_count}"
