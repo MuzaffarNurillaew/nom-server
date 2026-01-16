@@ -32,40 +32,50 @@ def main():
                 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 responses: List[DNSResponse] = []
                 final_response = DNSResponse()
-                for quest in req.questions:
-                    request = DNSRequest()
-                    request.header = req.header
-                    request.header.question_count = 1
-                    request.header.answer_count = 0
-                    request.questions = [quest]
-                
-                    request_bytes = request.to_bytes()
-                    
-                    print(request_bytes, request.header.authority_count, request.header.answer_count, request.header.question_count)
-                    print(buf)
-                    sock.sendto(request_bytes, FORWARD_SERVER)
+                print("QCOUNT", req.header.question_count)
+                if req.header.question_count == 1:
+                    sock.sendto(buf, FORWARD_SERVER)
                     while True:
                         resp, addr = sock.recvfrom(512)
                         if len(resp) != 0:
-                            print("it entered", resp)
-                            responses.append(DNSResponse.from_bytes(resp))
+                            udp_socket.sendto(resp, source)
                             break
-                
-                final_response.header = req.header
-                final_response.questions = list(map(lambda x: x.questions[0], responses))
-                final_response.answers = list(map(lambda x: x.answers[0], responses))
-                final_response.header.answer_count = len(final_response.answers)
-                final_response.header.question_count = len(final_response.questions)
-                
-                print(final_response.header.answer_count, final_response.header.question_count)
-                for ans in final_response.answers:
-                    print(f" {ans.name} {ans.type} len: {ans.length}")
-                    for p in ans.data:
-                        print(f"{p}", end=" ")
                         
-                    print()
+                else:
+                    for quest in req.questions:
+                        request = DNSRequest()
+                        request.header = req.header
+                        request.header.question_count = 1
+                        request.header.answer_count = 0
+                        request.questions = [quest]
+                        
+                        request_bytes = request.to_bytes()
+                        
+                        print(request_bytes, request.header.authority_count, request.header.answer_count, request.header.question_count)
+                        print(buf)
+                        sock.sendto(request_bytes, FORWARD_SERVER)
+                        while True:
+                            resp, addr = sock.recvfrom(512)
+                            if len(resp) != 0:
+                                print("it entered", resp)
+                                responses.append(DNSResponse.from_bytes(resp))
+                                break
+                    
+                    final_response.header = req.header
+                    final_response.questions = list(map(lambda x: x.questions[0], responses))
+                    final_response.answers = list(map(lambda x: x.answers[0], responses))
+                    final_response.header.answer_count = len(final_response.answers)
+                    final_response.header.question_count = len(final_response.questions)
+                    
+                    print(final_response.header.answer_count, final_response.header.question_count)
+                    for ans in final_response.answers:
+                        print(f" {ans.name} {ans.type} len: {ans.length}")
+                        for p in ans.data:
+                            print(f"{p}", end=" ")
+                            
+                        print()
 
-                udp_socket.sendto(final_response.to_bytes(), source)
+                    udp_socket.sendto(final_response.to_bytes(), source)
             else:
                 header: Header = Header.from_bytes(buf[:12])
                 header.is_reply = True
