@@ -5,50 +5,21 @@ from typing import List, Tuple
 A = 1
 CNAME = 5
 
-class DNSRequest:
-    header: Header
-    questions: List[Question]
-    
-    def to_bytes(self) -> bytes:
-        header_part = self.header.to_bytes()
-        questions_part = bytes()
-        for i in range(len(self.questions)):
-            questions_part += self.questions[i].to_bytes()
-            
-        return header_part + questions_part
-    
-    @staticmethod
-    def from_bytes(buf: bytes) -> DNSRequest:
-        header: Header = Header.from_bytes(buf[:12])
-        header.is_reply = False
-        header.response_code = 4
-        
-        questions, _ = Question.from_bytes(buf, 12, header.question_count)
-        
-        req = DNSRequest()
-        req.header = header
-        req.questions = questions
-        
-        return req
-
 class Header:
-    def __init__(self):
-        self.id = 0
-        self.is_reply = True
-        self.operation_code = 0
-        self.authoritativa_answer = False
-        self.truncation = False
-        self.recursion_desired = False
-        self.recursion_available = False
-        self.reserved = 0
-        self.response_code = 0
-        self.question_count = 0
-        self.answer_count = 0
-        self.authority_count = 0
-        self.additional_count = 0
+    id: int = 0
+    is_reply: bool = True
+    operation_code: int = 0
+    authoritativa_answer: bool = False
+    truncation: bool = False
+    recursion_desired: bool = False
+    recursion_available: bool = False
+    reserved: int = 0
+    response_code: int = 4
+    question_count: int = 0
+    answer_count: int = 0
+    authority_count: int = 0
+    additional_count: int = 0
         
-        self.domain = ""
-
     @staticmethod
     def from_bytes(buf: bytes) -> Header:
         res = Header()
@@ -60,7 +31,7 @@ class Header:
         res.is_reply = bool(buf[2] >> 7)
         res.operation_code = buf[2] >> 3 & 0b1111
         res.authoritativa_answer = bool(buf[2] >> 2 & 0b1)
-        res.truncation = buf[2] >> bool(1 & 0b1)
+        res.truncation = bool(buf[2] >> 1 & 0b1)
         res.recursion_desired = bool(buf[2] & 0b1)
 
         # bits: 25-30 1|111|1111
@@ -135,13 +106,10 @@ class Question:
     @staticmethod
     def from_bytes(buf: bytes, start_index: int, q_count: int) -> Tuple[List[Question], int]:
         questions: List[Question] = []
-        # g.mu.uz
-        # 1g2mu2uz00101
         while len(questions) < q_count:
             question, next_index = Question._parse_single_question(buf, start_index)
             questions.append(question)
             start_index = next_index
-
         
         return questions, start_index
 
@@ -198,13 +166,16 @@ def encode_domain_parts(domain: str) -> bytes:
     return res
     
 class Answer:
-    name = ""
-    type = A
-    answer_class = 1
-    ttl = 60
-    length = 4
+    name: str = ""
+    type: int = A
+    answer_class: int = 1
+    ttl: int = 60
     data: bytes = bytes()
 
+    @property
+    def length(self):
+        return len(self.data)
+    
     def to_bytes(self) -> bytes:
         res = bytes()
 
@@ -225,14 +196,14 @@ class Answer:
         # g.mu.uz
         # 1g2mu2uz00101
         while len(answers) < a_count:
-            answer, next_index = Answer._parse_single_question(buf, start_index)
+            answer, next_index = Answer._parse_single_answer(buf, start_index)
             answers.append(answer)
             start_index = next_index
             
         return answers, start_index
     
     @staticmethod
-    def _parse_single_question(buf: bytes, start_index: int) -> Tuple[Answer, int]:
+    def _parse_single_answer(buf: bytes, start_index: int) -> Tuple[Answer, int]:
         curr_len = buf[start_index]
         curr_i = start_index
         domain = ""
@@ -247,28 +218,64 @@ class Answer:
             curr_i = curr_i + curr_len + 1
             curr_len = buf[curr_i]
 
-            if curr_len == 0xc0:
-                curr_i += 1
-                q, _ = Question._parse_single_question(buf, buf[curr_i])
-                domain += "." + q.name
-                break
-
         res.name = domain
         res.type = int.from_bytes(buf[curr_i + 1:curr_i + 3])
         res.answer_class = int.from_bytes(buf[curr_i + 3:curr_i + 5])
         res.ttl = int.from_bytes(buf[curr_i + 5:curr_i + 9])
-        res.length = int.from_bytes(buf[curr_i + 9:curr_i + 11])
-        res.data = buf[curr_i + 11:curr_i + 11 + res.length]
+        length = int.from_bytes(buf[curr_i + 9:curr_i + 11])
+        res.data = buf[curr_i + 11:curr_i + 11 + length]
         
-        return res, curr_i + 11 + res.length
+        return res, curr_i + 11 + length
+
+class DNSRequest:
+    header: Header
+    questions: List[Question]
+    
+    def to_bytes(self) -> bytes:
+        header_part = self.header.to_bytes()
+        questions_part = bytes()
+        for i in range(len(self.questions)):
+            questions_part += self.questions[i].to_bytes()
+            
+        return header_part + questions_part
+    
+    @staticmethod
+    def from_bytes(buf: bytes) -> DNSRequest:
+        header: Header = Header.from_bytes(buf[:12])
+        header.is_reply = False
+        header.response_code = 4
+        
+        questions, _ = Question.from_bytes(buf, 12, header.question_count)
+        
+        req = DNSRequest()
+        req.header = header
+        req.questions = questions
+        
+        return req
     
 class DNSResponse:
     header: Header = Header()
     questions: List[Question] = []
     answers: List[Answer] = []
     
+    @property
+    def answer_count(self) -> int:
+        return len(self.answers)
+    
+    @property
+    def question_count(self) -> int:
+        return len(self.questions)
+    
+    def __init__(self, header: Header, questions: List[Question], answers: List[Answer]):
+        self.header = header
+        self.questions = questions
+        self.answers = answers
+    
     def to_bytes(self) -> bytes:
         self.header.is_reply = True
+        self.header.answer_count = self.answer_count
+        self.header.question_count = self.question_count
+        
         header_part = self.header.to_bytes()
         questions_part, answers_part = bytes(), bytes()
         for i in range(len(self.questions)):
@@ -286,13 +293,7 @@ class DNSResponse:
         questions, next_index = Question.from_bytes(buf, 12, header.question_count)
         answers, _ = Answer.from_bytes(buf, next_index, header.question_count)
         
-        header.answer_count = len(answers)
-        print(f"ac: {len(answers)} qc: {len(questions)}")
-        
-        resp = DNSResponse()
-        resp.header = header
-        resp.questions = questions
-        resp.answers = answers
+        resp = DNSResponse(header, questions, answers)
         return resp
     
     def __str__(self):
